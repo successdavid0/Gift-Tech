@@ -1,0 +1,217 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  fullName      String    @map("full_name")
+  email         String    @unique
+  phone         String?   @unique
+  passwordHash  String?   @map("password_hash")
+  role          UserRole  @default(CUSTOMER)
+  createdAt     DateTime  @default(now()) @map("created_at")
+  lastLogin     DateTime? @map("last_login")
+  orders        Order[]
+  repairTickets RepairTicket[]
+
+  @@map("users")
+}
+
+enum UserRole {
+  CUSTOMER
+  ADMIN
+  MANAGER
+  SUPPORT
+  TECHNICIAN
+  FULFILLMENT
+}
+
+model Product {
+  id           String          @id @default(cuid())
+  sku          String          @unique
+  title        String
+  slug        String          @unique
+  description  String?
+  brand        String
+  condition    ProductCondition @default(NEW)
+  price        Float
+  costPrice    Float?          @map("cost_price")
+  currency     String          @default("NGN")
+  stock        Int             @default(0)
+  images       String[]        @default([])
+  specs        Json            @default("{}")
+  warrantyDays Int?            @map("warranty_days")
+  category     String
+  rating       Float           @default(0)
+  reviews      Int             @default(0)
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+  variants     ProductVariant[]
+  orderItems   OrderItem[]
+  parts        Part[]
+
+  @@map("products")
+}
+
+enum ProductCondition {
+  NEW
+  REFURBISHED
+  USED
+}
+
+model ProductVariant {
+  id          String   @id @default(cuid())
+  productId   String   @map("product_id")
+  variantName String   @map("variant_name")
+  stock       Int      @default(0)
+  price       Float
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  orderItems   OrderItem[]
+
+  @@map("product_variants")
+}
+
+model Part {
+  id           String   @id @default(cuid())
+  productId    String?  @map("product_id")
+  compatibility Json     @default("[]")
+  supplierId   String?   @map("supplier_id")
+  leadTimeDays Int?      @map("lead_time_days")
+  product      Product?  @relation(fields: [productId], references: [id], onDelete: SetNull)
+  supplier     Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+
+  @@map("parts")
+}
+
+model Order {
+  id              String        @id @default(cuid())
+  userId          String?       @map("user_id")
+  status          OrderStatus   @default(PENDING)
+  totalAmount     Float         @map("total_amount")
+  currency        String        @default("NGN")
+  paymentProvider String?       @map("payment_provider")
+  paymentRef      String?       @map("payment_ref")
+  shippingMethod  String?       @map("shipping_method")
+  shippingCost    Float?        @map("shipping_cost")
+  shippingAddress Json          @map("shipping_address")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+  user            User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  items           OrderItem[]
+  shipments       Shipment[]
+
+  @@map("orders")
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  FULFILLED
+  CANCELLED
+  REFUNDED
+}
+
+model OrderItem {
+  id         String         @id @default(cuid())
+  orderId    String         @map("order_id")
+  productId  String         @map("product_id")
+  variantId  String?         @map("variant_id")
+  qty        Int
+  unitPrice  Float          @map("unit_price")
+  totalPrice Float          @map("total_price")
+  order      Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product    Product        @relation(fields: [productId], references: [id])
+  variant    ProductVariant? @relation(fields: [variantId], references: [id])
+
+  @@map("order_items")
+}
+
+model RepairTicket {
+  id               String           @id @default(cuid())
+  userId           String?          @map("user_id")
+  deviceMake       String           @map("device_make")
+  deviceModel      String           @map("device_model")
+  issueDescription String         @map("issue_description")
+  images           String[]         @default([])
+  status           RepairStatus     @default(PENDING)
+  assignedTo       String?          @map("assigned_to")
+  estimatedCost    Float?           @map("estimated_cost")
+  depositPaid      Float?           @map("deposit_paid")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+  user             User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@map("repair_tickets")
+}
+
+enum RepairStatus {
+  PENDING
+  DIAGNOSED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model Shipment {
+  id               String   @id @default(cuid())
+  orderId          String   @map("order_id")
+  courier          String
+  trackingNumber   String?  @map("tracking_number")
+  status           String   @default("pending")
+  estimatedDelivery DateTime? @map("estimated_delivery")
+  order            Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("shipments")
+}
+
+model Supplier {
+  id        String   @id @default(cuid())
+  name      String
+  contact   Json     @default("{}")
+  terms     String?
+  leadTime  Int?     @map("lead_time")
+  parts     Part[]
+
+  @@map("suppliers")
+}
+
+model InventoryAdjustment {
+  id        String   @id @default(cuid())
+  sku       String
+  change    Int
+  reason    String
+  createdBy String   @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("inventory_adjustments")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  token     String   @unique
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("sessions")
+}
+
+model OTP {
+  id        String   @id @default(cuid())
+  phone     String
+  code      String
+  expiresAt DateTime @map("expires_at")
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("otps")
+}
+
